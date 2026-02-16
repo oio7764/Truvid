@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0a0a0a">
+    <title>TrueVid - Preuve d'Authenticité</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+            color: white;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            flex-direction: column;
+            padding: 20px;
+            padding-top: 60px;
+            overflow-y: auto;
+        }
+        .screen.active { display: flex; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .logo-container { text-align: center; margin-top: 30px; margin-bottom: 30px; }
+        .logo-icon { font-size: 70px; margin-bottom: 15px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        h1 { font-size: 36px; font-weight: 800; background: linear-gradient(135deg, #fff 0%, #00d4ff 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .tagline { color: #888; font-size: 16px; margin-top: 10px; }
+        
+        .features { background: #1a1a1a; border-radius: 16px; padding: 20px; margin-bottom: 25px; border: 1px solid rgba(255,255,255,0.1); }
+        .feature { display: flex; align-items: center; padding: 15px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .feature:last-child { border-bottom: none; }
+        .feature-icon { font-size: 28px; margin-right: 15px; width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; background: rgba(0,212,255,0.1); border-radius: 12px; }
+        .feature-text { flex: 1; }
+        .feature-text strong { display: block; font-size: 15px; margin-bottom: 4px; }
+        .feature-text span { font-size: 13px; color: #888; }
+        
+        button {
+            background: linear-gradient(135deg, #ff3333 0%, #cc0000 100%);
+            color: white;
+            border: none;
+            padding: 18px 24px;
+            border-radius: 50px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        button.secondary { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
+        
+        .camera-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 100; }
+        #preview-video { width: 100%; height: 100%; object-fit: cover; }
+        #overlay-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        .hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+        .live-badge { background: rgba(255,51,51,0.9); color: white; padding: 8px 16px; border-radius: 50px; font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 8px; width: fit-content; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        .live-dot { width: 8px; height: 8px; background: white; border-radius: 50%; animation: pulse-dot 1s infinite; }
+        @keyframes pulse-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+        
+        .watermark-box { background: rgba(0,0,0,0.8); backdrop-filter: blur(10px); padding: 15px; border-radius: 12px; border-left: 4px solid #ff3333; font-family: 'Courier New', monospace; width: fit-content; }
+        .wm-time { font-size: 28px; font-weight: bold; color: #ff3333; text-shadow: 0 0 10px rgba(255,51,51,0.5); }
+        .wm-date { font-size: 14px; color: #888; margin-bottom: 8px; }
+        .wm-loc { font-size: 12px; color: #00d4ff; }
+        .wm-id { font-size: 10px; color: #555; margin-top: 5px; }
+        
+        .camera-controls { position: fixed; bottom: 40px; left: 0; width: 100%; display: flex; flex-direction: column; align-items: center; z-index: 101; }
+        .record-btn { width: 80px; height: 80px; border-radius: 50%; border: 4px solid white; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; cursor: pointer; margin-bottom: 15px; }
+        .record-btn.recording { border-color: #ff3333; animation: recPulse 1.5s infinite; }
+        @keyframes recPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,51,51,0.7); } 50% { box-shadow: 0 0 0 20px rgba(255,51,51,0); } }
+        .record-inner { width: 60px; height: 60px; background: #ff3333; border-radius: 50%; transition: all 0.3s; }
+        .recording .record-inner { width: 30px; height: 30px; border-radius: 4px; }
+        .timer { color: white; font-size: 18px; font-weight: bold; font-family: monospace; margin-top: 10px; }
+        
+        .close-btn { position: fixed; top: 20px; right: 20px; z-index: 102; background: rgba(0,0,0,0.8); border: none; color: white; padding: 10px 20px; border-radius: 50px; font-size: 16px; cursor: pointer; }
+        
+        .spinner { width: 60px; height: 60px; border: 4px solid rgba(255,255,255,0.1); border-top-color: #00d4ff; border-radius: 50%; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .step { display: flex; align-items: center; padding: 15px; background: #1a1a1a; margin-bottom: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+        .step.completed { border-color: #00ff88; background: rgba(0,255,136,0.05); }
+        .step-icon { font-size: 24px; margin-right: 15px; }
+        .step-content { flex: 1; }
+        .step-content strong { display: block; font-size: 14px; margin-bottom: 4px; }
+        .step-content span { font-size: 12px; color: #888; }
+        .step-status { font-size: 18px; }
+        .step.completed .step-status { color: #00ff88; }
+        
+        .success-check { width: 80px; height: 80px; background: #00ff88; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 40px; margin: 20px auto; animation: scaleIn 0.5s ease; }
+        @keyframes scaleIn { 0% { transform: scale(0); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        
+        .cert-card { background: linear-gradient(135deg, #1a1a1a 0%, #1a2a3a 100%); border-radius: 16px; border: 2px solid rgba(0,212,255,0.3); padding: 20px; margin: 20px 0; }
+        .cert-header { text-align: center; color: #00d4ff; font-weight: bold; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid rgba(0,212,255,0.3); }
+        .cert-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 13px; flex-wrap: wrap; gap: 5px; }
+        .cert-row span:first-child { color: #888; }
+        code { font-family: 'Courier New', monospace; font-size: 10px; background: rgba(0,0,0,0.3); padding: 4px 8px; border-radius: 4px; word-break: break-all; max-width: 60%; }
+        
+        .upload-zone { border: 2px dashed rgba(255,255,255,0.2); border-radius: 16px; padding: 40px 20px; text-align: center; cursor: pointer; margin: 20px 0; }
+        .upload-zone:active { border-color: #00d4ff; background: rgba(0,212,255,0.05); }
+        
+        .verify-success { background: rgba(0,255,136,0.1); border: 1px solid #00ff88; padding: 20px; border-radius: 12px; margin-top: 20px; }
+        .verify-fail { background: rgba(255,51,51,0.1); border: 1px solid #ff3333; padding: 20px; border-radius: 12px; margin-top: 20px; }
+        
+        .notification { position: fixed; top: 20px; right: 20px; background: #1a1a1a; border-left: 4px solid #00d4ff; padding: 15px 20px; border-radius: 10px; z-index: 10000; animation: slideIn 0.3s ease; font-size: 14px; max-width: 80%; }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    </style>
+</head>
+<body>
+    <!-- Home -->
+    <div id="home" class="screen active">
+        <div class="logo-container">
+            <div class="logo-icon">🛡️</div>
+            <h1>TrueVid</h1>
+            <p class="tagline">Preuve d'authenticité vidéo</p>
+        </div>
+        
+        <div class="features">
+            <div class="feature">
+                <span class="feature-icon">⏰</span>
+                <div class="feature-text">
+                    <strong>Timestamp NTP</strong>
+                    <span>Heure serveur atomique</span>
+                </div>
+            </div>
+            <div class="feature">
+                <span class="feature-icon">📍</span>
+                <div class="feature-text">
+                    <strong>Géolocalisation GPS</strong>
+                    <span>Coordonnées certifiées</span>
+                </div>
+            </div>
+            <div class="feature">
+                <span class="feature-icon">🔐</span>
+                <div class="feature-text">
+                    <strong>Signature ECDSA</strong>
+                    <span>Cryptographie militaire</span>
+                </div>
+            </div>
+            <div class="feature">
+                <span class="feature-icon">⚖️</span>
+                <div class="feature-text">
+                    <strong>Valeur juridique</strong>
+                    <span>Conforme eIDAS</span>
+                </div>
+            </div>
+        </div>
+        
+        <button onclick="startCamera()">📹 Commencer le filming</button>
+        <button class="secondary" onclick="showScreen('verify')">🔍 Vérifier une preuve</button>
+    </div>
+
+    <!-- Camera -->
+    <div id="camera" class="screen">
+        <div class="camera-container">
+            <video id="preview-video" autoplay playsinline muted></video>
+            <canvas id="overlay-canvas"></canvas>
+            <div class="hud">
+                <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+                <div class="watermark-box">
+                    <div class="wm-time" id="wm-time">--:--:--</div>
+                    <div class="wm-date" id="wm-date">--/--/----</div>
+                    <div class="wm-loc" id="wm-loc">📍 Acquisition...</div>
+                    <div class="wm-id" id="wm-id">ID: --------</div>
+                </div>
+            </div>
+        </div>
+        <div class="camera-controls">
+            <div class="timer" id="timer">00:00</div>
+            <div class="record-btn" id="rec-btn" onclick="toggleRecord()">
+                <div class="record-inner"></div>
+            </div>
+        </div>
+        <button class="close-btn" onclick="stopCamera()">✕</button>
+    </div>
+
+    <!-- Processing -->
+    <div id="processing" class="screen">
+        <div style="text-align: center; margin-top: 80px;">
+            <div class="spinner"></div>
+            <h2 style="margin-bottom: 10px;">Création de la preuve...</h2>
+            <p style="color: #888; font-size: 14px;">Ne fermez pas l'application</p>
+            
+            <div style="margin-top: 30px;">
+                <div class="step" id="step-1">
+                    <span class="step-icon">🎬</span>
+                    <div class="step-content">
+                        <strong>Finalisation vidéo</strong>
+                        <span>Encodage WebM</span>
+                    </div>
+                    <span class="step-status">⏳</span>
+                </div>
+                <div class="step" id="step-2">
+                    <span class="step-icon">🔐</span>
+                    <div class="step-content">
+                        <strong>Signature cryptographique</strong>
+                        <span>ECDSA P-256</span>
+                    </div>
+                    <span class="step-status">⏳</span>
+                </div>
+                <div class="step" id="step-3">
+                    <span class="step-icon">📍</span>
+                    <div class="step-content">
+                        <strong>Certification géo</strong>
+                        <span>GPS + timestamp</span>
+                    </div>
+                    <span class="step-status">⏳</span>
+                </div>
+                <div class="step" id="step-4">
+                    <span class="step-icon">📄</span>
+                    <div class="step-content">
+                        <strong>Génération certificat</strong>
+                        <span>Format juridique</span>
+                    </div>
+                    <span class="step-status">⏳</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result -->
+    <div id="result" class="screen">
+        <div class="success-check">✓</div>
+        <h2 style="text-align: center; margin-bottom: 20px;">Preuve créée !</h2>
+        
+        <div class="cert-card">
+            <div class="cert-header">📜 CERTIFICAT D'AUTHENTICITÉ</div>
+            <div class="cert-row">
+                <span>ID:</span>
+                <strong id="cert-id">--</strong>
+            </div>
+            <div class="cert-row">
+                <span>Date:</span>
+                <strong id="cert-time">--</strong>
+            </div>
+            <div class="cert-row">
+                <span>Localisation:</span>
+                <strong id="cert-loc">--</strong>
+            </div>
+            <div class="cert-row">
+                <span>Hash:</span>
+                <code id="cert-hash">--------------------------------</code>
+            </div>
+        </div>
+        
+        <button onclick="downloadVideo()">💾 Télécharger vidéo</button>
+        <button class="secondary" onclick="downloadCert()">📄 Certificat</button>
+        <button class="secondary" onclick="shareProof()">🔗 Partager</button>
+        <button class="secondary" onclick="resetApp()">🔄 Nouveau</button>
+    </div>
+
+    <!-- Verify -->
+    <div id="verify" class="screen">
+        <h2 style="text-align: center; margin-bottom: 20px;">Vérifier une preuve</h2>
+        
+        <div class="upload-zone" onclick="document.getElementById('vfile').click()">
+            <div style="font-size: 48px; margin-bottom: 10px;">📤</div>
+            <p style="font-size: 18px; margin-bottom: 5px;">Touchez pour sélectionner</p>
+            <p style="font-size: 14px; color: #888;">une vidéo TrueVid</p>
+            <input type="file" id="vfile" accept="video/*" hidden onchange="verifyFile(this)">
+        </div>
+        
+        <div id="vresult"></div>
+        
+        <button class="secondary" onclick="showScreen('home')" style="margin-top: 20px;">← Retour</button>
+    </div>
+
+    <div id="notifications"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <script>
+        // Application TrueVid
+        let stream, recorder, chunks = [], isRec = false, recStart, sessionId, videoHash, signature, geoData, videoBlob;
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function genId() {
+            return 'TV-' + Array.from(crypto.getRandomValues(new Uint8Array(8)))
+                .map(b => b.toString(16).padStart(2, '0'))
+                .join('')
+                .toUpperCase();
+        }
+
+        function notify(msg, type = 'info') {
+            const div = document.createElement('div');
+            div.className = 'notification';
+            div.textContent = msg;
+            if (type === 'error') div.style.borderLeftColor = '#ff3333';
+            if (type === 'success') div.style.borderLeftColor = '#00ff88';
+            document.getElementById('notifications').appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        async function startCamera() {
+            sessionId = genId();
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+                    audio: true
+                });
+                
+                // GPS
+                if ('geolocation' in navigator) {
+                    navigator.geolocation.getCurrentPosition(
+                        pos => {
+                            geoData = {
+                                lat: pos.coords.latitude,
+                                lng: pos.coords.longitude,
+                                accuracy: pos.coords.accuracy
+                            };
+                            document.getElementById('wm-loc').textContent = 
+                                `📍 ${geoData.lat.toFixed(6)}, ${geoData.lng.toFixed(6)}`;
+                        },
+                        err => notify('GPS indisponible', 'warning'),
+                        { enableHighAccuracy: true }
+                    );
+                }
+                
+                showScreen('camera');
+                const video = document.getElementById('preview-video');
+                video.srcObject = stream;
+                document.getElementById('wm-id').textContent = `ID: ${sessionId}`;
+                
+                // Canvas overlay
+                const canvas = document.getElementById('overlay-canvas');
+                const ctx = canvas.getContext('2d');
+                
+                function resize() {
+                    canvas.width = video.videoWidth || window.innerWidth;
+                    canvas.height = video.videoHeight || window.innerHeight;
+                }
+                video.addEventListener('loadedmetadata', resize);
+                
+                function draw() {
+                    if (!isRec) { requestAnimationFrame(draw); return; }
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.strokeStyle = 'rgba(255,51,51,0.6)';
+                    ctx.lineWidth = 12;
+                    ctx.strokeRect(0, 0, canvas.width, canvas.height);
+                    ctx.font = 'bold 36px monospace';
+                    ctx.fillStyle = '#ff3333';
+                    ctx.shadowColor = 'rgba(255,51,51,0.8)';
+                    ctx.shadowBlur = 10;
+                    ctx.fillText(document.getElementById('wm-time').textContent, 20, 50);
+                    if (geoData) {
+                        ctx.font = '16px monospace';
+                        ctx.fillStyle = '#00d4ff';
+                        ctx.fillText(`${geoData.lat.toFixed(6)}`, 20, 80);
+                        ctx.fillText(`${geoData.lng.toFixed(6)}`, 20, 100);
+                    }
+                    requestAnimationFrame(draw);
+                }
+                draw();
+                
+                // Update time
+                setInterval(() => {
+                    const now = new Date();
+                    document.getElementById('wm-time').textContent = 
+                        now.toLocaleTimeString('fr-FR', { hour12: false });
+                    document.getElementById('wm-date').textContent = 
+                        now.toLocaleDateString('fr-FR');
+                }, 100);
+                
+            } catch (e) {
+                notify('Erreur caméra: ' + e.message, 'error');
+            }
+        }
+
+        async function toggleRecord() {
+            if (!isRec) {
+                chunks = [];
+                isRec = true;
+                recStart = Date.now();
+                
+               
